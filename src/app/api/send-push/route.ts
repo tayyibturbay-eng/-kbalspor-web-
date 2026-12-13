@@ -31,6 +31,7 @@ const MAX_METIN = 600;
 
 type Govde = {
   ageGroups?: unknown;
+  playerIds?: unknown;
   title?: unknown;
   body?: unknown;
   imageUrl?: unknown;
@@ -101,6 +102,18 @@ export async function POST(req: NextRequest) {
           .slice(0, 24)
       : [];
 
+    // Tek/birkaç sporcuya hedefli bildirim (belge talebi, onay, ret vb.).
+    // UUID görünen değerleri alır; geçersizleri sessizce eleriz.
+    const hedefOyuncular = Array.isArray(payload?.playerIds)
+      ? (payload.playerIds as unknown[])
+          .filter(
+            (v): v is string =>
+              typeof v === "string" &&
+              /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)
+          )
+          .slice(0, 50)
+      : [];
+
     const soundKey =
       typeof payload?.sound === "string" && ONAYLI_SESLER.has(payload.sound)
         ? payload.sound
@@ -126,9 +139,12 @@ export async function POST(req: NextRequest) {
 
     let query = supabase
       .from("player_push_tokens")
-      .select("expo_push_token, age_group");
+      .select("expo_push_token, age_group, player_id");
 
-    if (yasGruplari.length > 0 && !yasGruplari.includes("Tümü")) {
+    if (hedefOyuncular.length > 0) {
+      // Sporcu hedefi varsa yaş grubu filtresi yok sayılır.
+      query = query.in("player_id", hedefOyuncular);
+    } else if (yasGruplari.length > 0 && !yasGruplari.includes("Tümü")) {
       query = query.in("age_group", yasGruplari);
     }
 
